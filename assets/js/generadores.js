@@ -37,87 +37,160 @@
   }
 
   /* ───────── QR ───────── */
-  var QR_KINDS = [["url", "URL"], ["text", "Texto"], ["wifi", "WiFi"], ["email", "Email"], ["tel", "Teléfono"], ["sms", "SMS"], ["whatsapp", "WhatsApp"], ["vcard", "Contacto (vCard)"]];
+  var QR_KINDS = [["url", "URL"], ["text", "Texto"], ["wifi", "WiFi"], ["email", "Email"], ["tel", "Teléfono"], ["sms", "SMS"], ["whatsapp", "WhatsApp"], ["social", "Redes sociales"],
+    ["vcard", "Contacto (vCard)"], ["event", "Evento"], ["geo", "Ubicación"], ["crypto", "Criptomoneda"], ["paypal", "PayPal.me"]];
+  var SOCIAL = { instagram: ["Instagram", "https://instagram.com/"], tiktok: ["TikTok", "https://tiktok.com/@"], x: ["X (Twitter)", "https://x.com/"], facebook: ["Facebook", "https://facebook.com/"],
+    youtube: ["YouTube (@canal)", "https://youtube.com/@"], linkedin: ["LinkedIn", "https://linkedin.com/in/"], telegram: ["Telegram", "https://t.me/"], github: ["GitHub", "https://github.com/"], twitch: ["Twitch", "https://twitch.tv/"] };
+  var COINS = { bitcoin: "Bitcoin", ethereum: "Ethereum", litecoin: "Litecoin", dogecoin: "Dogecoin" };
+
   function qr(root) {
-    var kind = "url", f = {}, canvasData = null;
-    var inp = function (k, label, ph, type) { return F(label, '<input class="input" data-k="' + k + '" type="' + (type || "text") + '" placeholder="' + (ph || "") + '" value="' + MB.esc(f[k] || "") + '">'); };
+    var kind = "url", f = { enc: "WPA", net: "instagram", coin: "bitcoin" }, model = null, logo = null;
+    var inp = function (k, label, ph, type, extra) { return F(label, '<input class="input" data-k="' + k + '" type="' + (type || "text") + '" placeholder="' + (ph || "") + '" value="' + MB.esc(f[k] || "") + '" ' + (extra || "") + ">"); };
     var area = function (k, label) { return F(label, '<textarea class="input" rows="3" data-k="' + k + '">' + MB.esc(f[k] || "") + "</textarea>"); };
+    var sel = function (k, label, opts) { return F(label, '<select class="input" data-k="' + k + '">' + opts.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + "</option>"; }).join("") + "</select>"); };
     function forms() {
-      return { url: inp("url", "Dirección web", "ejemplo.com"), text: area("text", "Texto"),
-        wifi: inp("ssid", "Nombre de la red (SSID)") + F("Seguridad", '<select class="input" data-k="enc"><option value="WPA">WPA/WPA2/WPA3</option><option value="WEP">WEP</option><option value="nopass">Sin contraseña</option></select>') + inp("pass", "Contraseña", "", "password"),
+      return {
+        url: inp("url", "Dirección web", "ejemplo.com"), text: area("text", "Texto"),
+        wifi: inp("ssid", "Nombre de la red (SSID)") + sel("enc", "Seguridad", [["WPA", "WPA/WPA2/WPA3"], ["WEP", "WEP"], ["nopass", "Sin contraseña"]]) + inp("pass", "Contraseña", "", "password") +
+          '<label class="check"><input type="checkbox" data-k="hidden"' + (f.hidden === "1" ? " checked" : "") + "> Red oculta</label>",
         email: inp("to", "Para", "correo@ejemplo.com", "email") + inp("subject", "Asunto") + area("body", "Mensaje"),
         tel: inp("tel", "Teléfono (con código de país)", "+54 9 11 1234 5678", "tel"),
         sms: inp("tel", "Teléfono (con código de país)", "+54 9 11 1234 5678", "tel") + area("body", "Mensaje"),
         whatsapp: inp("tel", "Número (con código de país)", "+54 9 11 1234 5678", "tel") + inp("msg", "Mensaje inicial (opcional)"),
-        vcard: inp("name", "Nombre completo") + inp("tel", "Teléfono", "", "tel") + inp("to", "Email", "", "email") + inp("org", "Organización") + inp("url", "Sitio web") };
+        social: sel("net", "Red social", Object.keys(SOCIAL).map(function (k) { return [k, SOCIAL[k][0]]; })) + inp("user", "Usuario (sin @)", "minibenja"),
+        vcard: inp("name", "Nombre completo") + inp("tel", "Teléfono", "", "tel") + inp("to", "Email", "", "email") + inp("org", "Organización") + inp("title", "Cargo") + inp("url", "Sitio web") + inp("adr", "Dirección"),
+        event: inp("title", "Título del evento") + '<div class="cols cols-2">' + inp("start", "Inicio", "", "datetime-local") + inp("end", "Fin", "", "datetime-local") + "</div>" + inp("loc", "Lugar") + area("desc", "Descripción"),
+        geo: '<div class="cols cols-2">' + inp("lat", "Latitud", "-34.6037", "text", 'inputmode="decimal"') + inp("lon", "Longitud", "-58.3816", "text", 'inputmode="decimal"') + "</div>" +
+          '<button type="button" class="btn btn-ghost" id="here"><i data-lucide="locate-fixed"></i> Usar mi ubicación actual</button>',
+        crypto: sel("coin", "Moneda", Object.keys(COINS).map(function (k) { return [k, COINS[k]]; })) + inp("addr", "Dirección de la billetera") + inp("amount", "Monto (opcional)", "0.001", "text", 'inputmode="decimal"'),
+        paypal: inp("user", "Usuario de PayPal.me", "minibenja") + inp("amount", "Monto (opcional)", "10", "text", 'inputmode="decimal"') + inp("cur", "Moneda (opcional)", "USD", "text", 'maxlength="3"')
+      };
     }
     root.innerHTML =
       '<div class="qr-wrap"><div class="stack"><div class="row" role="tablist" aria-label="Tipo de QR">' +
       QR_KINDS.map(function (k) { return '<button class="pill" role="tab" data-kind="' + k[0] + '">' + k[1] + "</button>"; }).join("") +
       '</div><div class="stack-sm" id="form"></div>' +
-      '<details class="card"><summary>Personalizar</summary><div class="cols cols-2" style="margin-top:16px">' +
-      F('Tamaño: <span id="sizev">320</span>px', '<input type="range" id="size" min="128" max="1024" step="32" value="320">') +
-      F('Margen: <span id="marv">2</span>', '<input type="range" id="margin" min="0" max="8" value="2">') +
-      F("Color del código", '<input type="color" id="fg" value="#000000">') + F("Color de fondo", '<input type="color" id="bg" value="#ffffff">') +
+      '<details class="card" open><summary>Estilo</summary><div class="stack-sm" style="margin-top:16px"><div class="cols cols-2">' +
+      F("Forma de los módulos", '<select class="input" id="shape"><option value="square">Cuadrados</option><option value="rounded">Redondeados</option><option value="dots">Puntos</option></select>') +
       F("Corrección de errores", '<select class="input" id="ecl"><option value="L">Baja (7%)</option><option value="M" selected>Media (15%)</option><option value="Q">Alta (25%)</option><option value="H">Máxima (30%)</option></select>') +
-      '</div><p class="small muted" style="margin-top:12px">Usá buen contraste entre código y fondo, o algunos lectores no podrán escanearlo.</p></details></div>' +
+      F("Color del código", '<input type="color" id="fg" value="#000000">') + F("Color de fondo", '<input type="color" id="bg" value="#ffffff">') + "</div>" +
+      '<div class="row" style="gap:20px"><label class="check"><input type="checkbox" id="grad"> Degradado</label><label class="check"><input type="checkbox" id="transp"> Fondo transparente</label></div>' +
+      '<div id="gradbox" class="hidden">' + F("Segundo color del degradado", '<input type="color" id="fg2" value="#7c3aed">') + "</div>" +
+      '<div class="cols cols-2">' + F('Tamaño: <span id="sizev">320</span>px', '<input type="range" id="size" min="128" max="1024" step="32" value="320">') +
+      F('Margen: <span id="marv">2</span>', '<input type="range" id="margin" min="0" max="8" value="2">') + "</div>" +
+      '<div class="stack-sm"><span class="label">Logo en el centro (opcional)</span><div class="row"><label class="btn btn-ghost"><i data-lucide="image-plus"></i> Elegir imagen<input type="file" id="logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden></label>' +
+      '<button class="btn btn-ghost hidden" id="nologo"><i data-lucide="x"></i> Quitar</button></div>' +
+      '<div id="logobox" class="hidden">' + F('Tamaño del logo: <span id="logov">22</span>%', '<input type="range" id="logosize" min="10" max="30" value="22">') +
+      '<p class="hint">Con logo se usa corrección "Máxima" para que siga leyéndose. Probalo con tu celular antes de imprimir.</p></div></div>' +
+      '</div></details></div>' +
       '<div class="stack-sm"><div class="card qr-box"><canvas id="cv" class="hidden"></canvas><p class="muted center" id="ph">Completá los datos para ver el QR.</p></div>' +
-      '<div id="err"></div><div class="row"><button class="btn btn-primary grow" id="dlpng" disabled><i data-lucide="download"></i> PNG</button><button class="btn btn-ghost grow" id="dlsvg" disabled><i data-lucide="download"></i> SVG</button></div></div></div>';
+      '<div id="err"></div><div class="row"><button class="btn btn-primary grow" id="dlpng" disabled><i data-lucide="download"></i> PNG</button><button class="btn btn-ghost grow" id="dlsvg" disabled><i data-lucide="download"></i> SVG</button></div>' +
+      '<button class="btn btn-ghost" id="cptext" disabled><i data-lucide="copy"></i> Copiar el contenido codificado</button></div></div>';
 
     function digits(s) { return (s || "").replace(/\D/g, ""); }
     function esc(s) { return s.replace(/([\\;,:"])/g, "\\$1"); }
+    function ical(v) { return v.replace(/[-:]/g, "").slice(0, 15).replace(/^(\d{8})$/, "$1T000000").replace(/^(\d{8}T\d{4})$/, function (m) { return m + "00"; }); }
+    function icalEsc(s) { return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n"); }
     function content() {
       var g = function (k) { return (f[k] || "").trim(); };
       switch (kind) {
         case "url": var u = g("url"); return u ? (/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : "https://" + u) : "";
         case "text": return f.text || "";
-        case "wifi": return g("ssid") ? "WIFI:T:" + (f.enc || "WPA") + ";S:" + esc(g("ssid")) + ";P:" + ((f.enc === "nopass") ? "" : esc(f.pass || "")) + ";;" : "";
+        case "wifi": return g("ssid") ? "WIFI:T:" + (f.enc || "WPA") + ";S:" + esc(g("ssid")) + ";P:" + ((f.enc === "nopass") ? "" : esc(f.pass || "")) + ";" + (f.hidden === "1" ? "H:true;" : "") + ";" : "";
         case "email": return g("to") ? "mailto:" + g("to") + "?subject=" + encodeURIComponent(f.subject || "") + "&body=" + encodeURIComponent(f.body || "") : "";
         case "tel": return digits(g("tel")) ? "tel:+" + digits(g("tel")) : "";
         case "sms": return digits(g("tel")) ? "SMSTO:+" + digits(g("tel")) + ":" + (f.body || "") : "";
         case "whatsapp": return digits(g("tel")) ? "https://wa.me/" + digits(g("tel")) + (g("msg") ? "?text=" + encodeURIComponent(f.msg) : "") : "";
-        case "vcard": return g("name") ? "BEGIN:VCARD\nVERSION:3.0\nFN:" + g("name") + "\nTEL:" + g("tel") + "\nEMAIL:" + g("to") + "\nORG:" + g("org") + "\nURL:" + g("url") + "\nEND:VCARD" : "";
+        case "social": var us = g("user").replace(/^@/, ""); return us ? SOCIAL[f.net || "instagram"][1] + encodeURIComponent(us) : "";
+        case "vcard": return g("name") ? "BEGIN:VCARD\nVERSION:3.0\nFN:" + g("name") + "\nTEL:" + g("tel") + "\nEMAIL:" + g("to") + "\nORG:" + g("org") + "\nTITLE:" + g("title") + "\nURL:" + g("url") + "\nADR:;;" + g("adr") + ";;;;\nEND:VCARD" : "";
+        case "event": if (!g("title") || !g("start")) return ""; return "BEGIN:VEVENT\nSUMMARY:" + icalEsc(g("title")) + "\nDTSTART:" + ical(g("start")) + (g("end") ? "\nDTEND:" + ical(g("end")) : "") + (g("loc") ? "\nLOCATION:" + icalEsc(g("loc")) : "") + (g("desc") ? "\nDESCRIPTION:" + icalEsc(g("desc")) : "") + "\nEND:VEVENT";
+        case "geo": var la = parseFloat(g("lat").replace(",", ".")), lo = parseFloat(g("lon").replace(",", ".")); return isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? "geo:" + la + "," + lo : "";
+        case "crypto": return g("addr") ? (f.coin || "bitcoin") + ":" + g("addr") + (parseFloat(g("amount")) > 0 ? "?amount=" + parseFloat(g("amount").replace(",", ".")) : "") : "";
+        case "paypal": var pu = g("user").replace(/^@/, ""); if (!pu) return ""; var am = parseFloat(g("amount").replace(",", ".")); return "https://paypal.me/" + encodeURIComponent(pu) + (am > 0 ? "/" + am + (/^[A-Za-z]{3}$/.test(g("cur")) ? g("cur").toUpperCase() : "") : "");
       }
       return "";
     }
-    function build(text) {
+    function opts() {
+      return { shape: val(root, "#shape"), fg: val(root, "#fg"), fg2: chk(root, "#grad") ? val(root, "#fg2") : null, bg: chk(root, "#transp") ? null : val(root, "#bg"), m: +val(root, "#margin"), size: +val(root, "#size"), logo: logo, logoPct: +val(root, "#logosize") / 100 };
+    }
+    function make(text) {
       qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
-      var q = qrcode(0, $("#ecl", root).value); q.addData(text); q.make(); return q;
+      var q = qrcode(0, logo ? "H" : val(root, "#ecl")); q.addData(text); q.make(); return q;
+    }
+    function paint(cv, o) {
+      var q = model.q, n = model.n, cell = Math.max(1, Math.floor(o.size / (n + 2 * o.m))), tot = cell * (n + 2 * o.m);
+      cv.width = cv.height = tot; var c = cv.getContext("2d"); c.clearRect(0, 0, tot, tot);
+      if (o.bg) { c.fillStyle = o.bg; c.fillRect(0, 0, tot, tot); }
+      if (o.fg2) { var gr = c.createLinearGradient(0, 0, tot, tot); gr.addColorStop(0, o.fg); gr.addColorStop(1, o.fg2); c.fillStyle = gr; } else c.fillStyle = o.fg;
+      for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) {
+        if (!q.isDark(r, k)) continue;
+        var x = (k + o.m) * cell, y = (r + o.m) * cell;
+        if (o.shape === "dots") { c.beginPath(); c.arc(x + cell / 2, y + cell / 2, cell * 0.46, 0, Math.PI * 2); c.fill(); }
+        else if (o.shape === "rounded" && c.roundRect) { c.beginPath(); c.roundRect(x, y, cell, cell, cell * 0.38); c.fill(); }
+        else c.fillRect(x, y, cell, cell);
+      }
+      if (o.logo) {
+        var ls = Math.round(tot * o.logoPct), pad = Math.round(ls * 0.14), lx = Math.round((tot - ls) / 2);
+        c.fillStyle = o.bg || "#ffffff"; c.beginPath();
+        if (c.roundRect) c.roundRect(lx - pad, lx - pad, ls + 2 * pad, ls + 2 * pad, ls * 0.18); else c.rect(lx - pad, lx - pad, ls + 2 * pad, ls + 2 * pad);
+        c.fill();
+        var ar = o.logo.img.width / o.logo.img.height, w = ar >= 1 ? ls : ls * ar, h = ar >= 1 ? ls / ar : ls;
+        c.drawImage(o.logo.img, lx + (ls - w) / 2, lx + (ls - h) / 2, w, h);
+      }
+    }
+    function svg(o) {
+      var q = model.q, n = model.n, tot = n + 2 * o.m, body = "";
+      for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) {
+        if (!q.isDark(r, k)) continue; var x = k + o.m, y = r + o.m;
+        body += o.shape === "dots" ? '<circle cx="' + (x + .5) + '" cy="' + (y + .5) + '" r=".46"/>' : o.shape === "rounded" ? '<rect x="' + x + '" y="' + y + '" width="1" height="1" rx=".38"/>' : '<rect x="' + x + '" y="' + y + '" width="1.02" height="1.02"/>';
+      }
+      var fill = o.fg2 ? "url(#g)" : o.fg, defs = o.fg2 ? '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + o.fg + '"/><stop offset="1" stop-color="' + o.fg2 + '"/></linearGradient></defs>' : "", lg = "";
+      if (o.logo) { var ls = tot * o.logoPct, lx = (tot - ls) / 2, pd = ls * 0.14; lg = '<rect x="' + (lx - pd) + '" y="' + (lx - pd) + '" width="' + (ls + 2 * pd) + '" height="' + (ls + 2 * pd) + '" rx="' + ls * 0.18 + '" fill="' + (o.bg || "#ffffff") + '"/><image href="' + o.logo.url + '" x="' + lx + '" y="' + lx + '" width="' + ls + '" height="' + ls + '" preserveAspectRatio="xMidYMid meet"/>'; }
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + tot + " " + tot + '"' + (o.shape === "square" ? ' shape-rendering="crispEdges"' : "") + ">" + defs + (o.bg ? '<rect width="100%" height="100%" fill="' + o.bg + '"/>' : "") + '<g fill="' + fill + '">' + body + "</g>" + lg + "</svg>";
     }
     function draw() {
-      var text = content(), cv = $("#cv", root), ph = $("#ph", root), err = $("#err", root);
-      err.innerHTML = ""; canvasData = null;
-      $("#dlpng", root).disabled = $("#dlsvg", root).disabled = true;
+      var text = content(), cv = $("#cv", root), ph = $("#ph", root), err = $("#err", root), dis = function (v) { $("#dlpng", root).disabled = $("#dlsvg", root).disabled = $("#cptext", root).disabled = v; };
+      err.innerHTML = ""; model = null; dis(true);
+      $("#gradbox", root).classList.toggle("hidden", !chk(root, "#grad"));
+      $("#ecl", root).disabled = !!logo; if (logo) $("#ecl", root).value = "H";
       if (!text) { cv.classList.add("hidden"); ph.classList.remove("hidden"); return; }
-      var q;
-      try { q = build(text); } catch (e) { cv.classList.add("hidden"); ph.classList.remove("hidden"); err.innerHTML = '<div class="notice error">El contenido es demasiado largo para un código QR.</div>'; return; }
-      var n = q.getModuleCount(), size = +val(root, "#size"), m = +val(root, "#margin"), cell = Math.max(1, Math.floor(size / (n + 2 * m))), total = cell * (n + 2 * m);
-      cv.width = cv.height = total; var c = cv.getContext("2d");
-      c.fillStyle = val(root, "#bg"); c.fillRect(0, 0, total, total); c.fillStyle = val(root, "#fg");
-      for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) c.fillRect((k + m) * cell, (r + m) * cell, cell, cell);
-      cv.classList.remove("hidden"); ph.classList.add("hidden"); canvasData = { q: q, n: n, m: m };
-      $("#dlpng", root).disabled = $("#dlsvg", root).disabled = false;
+      try { var q = make(text); model = { q: q, n: q.getModuleCount(), text: text }; }
+      catch (e) { cv.classList.add("hidden"); ph.classList.remove("hidden"); err.innerHTML = '<div class="notice error">El contenido es demasiado largo para un código QR' + (logo ? " con logo (probá sin logo o con menos texto)" : "") + ".</div>"; return; }
+      paint(cv, opts()); cv.classList.remove("hidden"); ph.classList.add("hidden"); dis(false);
+      var oc = opts(); if (oc.bg && oc.fg2 == null) { /* aviso de contraste */ var cr = contrastOf(oc.fg, oc.bg); if (cr < 3) err.innerHTML = '<div class="notice warn">Poco contraste entre el código y el fondo: puede no escanearse.</div>'; }
     }
+    function lumHex(h) { var n = parseInt(h.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (x) { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+    function contrastOf(a, b) { var l = [lumHex(a), lumHex(b)].sort(function (x, y) { return y - x; }); return (l[0] + 0.05) / (l[1] + 0.05); }
     function showForm() {
       $("#form", root).innerHTML = forms()[kind];
       MB.$$("[data-k]", root).forEach(function (e) {
-        if (e.tagName === "SELECT" && f[e.dataset.k]) e.value = f[e.dataset.k];
-        e.addEventListener("input", function () { f[e.dataset.k] = e.value; draw(); });
+        var k = e.dataset.k; if (e.tagName === "SELECT" && f[k]) e.value = f[k];
+        e.addEventListener("input", function () { f[k] = e.type === "checkbox" ? (e.checked ? "1" : "") : e.value; draw(); });
+      });
+      var here = $("#here", root);
+      if (here) here.addEventListener("click", function () {
+        if (!navigator.geolocation) return MB.toast("Tu navegador no permite geolocalización");
+        navigator.geolocation.getCurrentPosition(function (p) { f.lat = p.coords.latitude.toFixed(6); f.lon = p.coords.longitude.toFixed(6); showForm(); }, function () { MB.toast("No se pudo obtener tu ubicación"); });
       });
       MB.$$("[data-kind]", root).forEach(function (b) { b.classList.toggle("on", b.dataset.kind === kind); b.setAttribute("aria-selected", b.dataset.kind === kind); });
-      draw();
+      MB.icons(); draw();
     }
     on(root, "[data-kind]", "click", function (e) { kind = e.currentTarget.dataset.kind; showForm(); });
-    ["size", "margin", "fg", "bg", "ecl"].forEach(function (id) {
-      $("#" + id, root).addEventListener("input", function () { $("#sizev", root).textContent = val(root, "#size"); $("#marv", root).textContent = val(root, "#margin"); draw(); });
+    ["size", "margin", "fg", "bg", "ecl", "shape", "grad", "transp", "fg2", "logosize"].forEach(function (id) {
+      $("#" + id, root).addEventListener("input", function () { $("#sizev", root).textContent = val(root, "#size"); $("#marv", root).textContent = val(root, "#margin"); $("#logov", root).textContent = val(root, "#logosize"); draw(); });
     });
+    $("#logo", root).addEventListener("change", function (e) {
+      var fl = e.target.files[0]; if (!fl) return;
+      if (fl.size > 1e6) { MB.toast("El logo supera 1 MB"); return; }
+      var rd = new FileReader();
+      rd.onload = function () { var im = new Image(); im.onload = function () { logo = { img: im, url: rd.result }; $("#logobox", root).classList.remove("hidden"); $("#nologo", root).classList.remove("hidden"); draw(); }; im.onerror = function () { MB.toast("No se pudo leer la imagen"); }; im.src = rd.result; };
+      rd.readAsDataURL(fl); e.target.value = "";
+    });
+    $("#nologo", root).addEventListener("click", function () { logo = null; $("#logobox", root).classList.add("hidden"); $("#nologo", root).classList.add("hidden"); draw(); });
     $("#dlpng", root).addEventListener("click", function () { $("#cv", root).toBlob(function (b) { MB.download("qr.png", b); }); });
-    $("#dlsvg", root).addEventListener("click", function () {
-      if (!canvasData) return; var d = canvasData, tot = d.n + 2 * d.m, p = "";
-      for (var r = 0; r < d.n; r++) for (var k = 0; k < d.n; k++) if (d.q.isDark(r, k)) p += "M" + (k + d.m) + " " + (r + d.m) + "h1v1h-1z";
-      MB.download("qr.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + tot + " " + tot + '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="' + val(root, "#bg") + '"/><path d="' + p + '" fill="' + val(root, "#fg") + '"/></svg>', "image/svg+xml");
-    });
-    f.enc = "WPA"; showForm();
+    $("#dlsvg", root).addEventListener("click", function () { if (model) MB.download("qr.svg", svg(opts()), "image/svg+xml"); });
+    $("#cptext", root).addEventListener("click", function () { if (model) MB.copy(model.text); });
+    showForm();
   }
 
   /* ───────── Nombres ───────── */
@@ -326,7 +399,7 @@
 
   MB.GENERADORES = [
     { slug: "contrasenas", name: "Contraseñas", icon: "key-round", tags: "password clave seguridad", desc: "Contraseñas aleatorias seguras con medidor de fortaleza.", render: password },
-    { slug: "qr", name: "Códigos QR", icon: "qr-code", tags: "qr wifi vcard whatsapp", desc: "URL, texto, WiFi, email, teléfono, SMS, WhatsApp y contacto. PNG y SVG.", render: qr },
+    { slug: "qr", name: "Códigos QR", icon: "qr-code", tags: "qr wifi vcard whatsapp", desc: "13 tipos (URL, WiFi, redes, evento, ubicación, cripto…) con formas, degradado y logo. PNG y SVG.", render: qr },
     { slug: "nombres", name: "Nombres", icon: "users", tags: "nombre persona", desc: "Nombres completos aleatorios para pruebas y borradores.", render: names },
     { slug: "numeros", name: "Números aleatorios", icon: "dices", tags: "random azar", desc: "Enteros o decimales en un rango, con o sin repetidos.", render: numbers },
     { slug: "uuid", name: "UUID", icon: "fingerprint", tags: "guid id", desc: "Identificadores UUID v4 en lote.", render: uuid },

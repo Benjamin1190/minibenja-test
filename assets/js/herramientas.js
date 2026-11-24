@@ -385,6 +385,164 @@
     md.addEventListener("input", draw); on(root, "#ch", "click", function () { MB.copy(mdToHtml(md.value)); }); on(root, "#clr", "click", function () { md.value = ""; draw(); }); draw();
   }
 
+  /* ───────── Verificador de cédula / documento ───────── */
+  var PROV_EC = { 1: "Azuay", 2: "Bolívar", 3: "Cañar", 4: "Carchi", 5: "Cotopaxi", 6: "Chimborazo", 7: "El Oro", 8: "Esmeraldas", 9: "Guayas", 10: "Imbabura", 11: "Loja", 12: "Los Ríos", 13: "Manabí", 14: "Morona Santiago", 15: "Napo", 16: "Pastaza", 17: "Pichincha", 18: "Tungurahua", 19: "Zamora Chinchipe", 20: "Galápagos", 21: "Sucumbíos", 22: "Orellana", 23: "Santo Domingo de los Tsáchilas", 24: "Santa Elena", 30: "Ecuatorianos en el exterior" };
+  var ID = {
+    ec: { name: "Ecuador · Cédula", bodyLen: 9, hint: "10 dígitos. Ej.: 1713175071",
+      digit: function (b) { var s = 0; for (var i = 0; i < 9; i++) { var p = +b[i] * (i % 2 === 0 ? 2 : 1); if (p > 9) p -= 9; s += p; } return String((10 - s % 10) % 10); },
+      parse: function (raw) { var d = raw.replace(/\D/g, ""); if (d.length !== 10) return { err: "Debe tener 10 dígitos (tiene " + d.length + ")." }; return { body: d.slice(0, 9), dv: d[9], full: d }; },
+      extra: function (p) { var prov = +p.full.slice(0, 2); if (!PROV_EC[prov]) return { err: "Código de provincia inválido (" + p.full.slice(0, 2) + ")." }; if (+p.full[2] > 5) return { err: "El tercer dígito debe ser menor a 6 para personas naturales." }; return { info: ["Provincia: " + PROV_EC[prov]] }; },
+      fmt: function (p) { return p.full; } },
+    uy: { name: "Uruguay · Cédula de identidad", bodyLen: 7, hint: "Ej.: 1.234.567-2",
+      digit: function (b) { b = b.padStart(7, "0"); var w = [2, 9, 8, 7, 6, 3, 4], s = 0; for (var i = 0; i < 7; i++) s += +b[i] * w[i]; return String((10 - s % 10) % 10); },
+      parse: function (raw) { var d = raw.replace(/\D/g, ""); if (d.length < 7 || d.length > 8) return { err: "Debe tener 7 u 8 dígitos incluyendo el verificador (tiene " + d.length + ")." }; return { body: d.slice(0, -1), dv: d.slice(-1), full: d }; },
+      fmt: function (p) { var b = p.body.padStart(7, "0").replace(/^0+/, ""); return b.replace(/\B(?=(\d{3})+$)/g, ".") + "-" + p.dv; } },
+    cl: { name: "Chile · RUT / RUN", bodyLen: 8, hint: "Ej.: 12.345.678-5 (puede terminar en K)",
+      digit: function (b) { var s = 0, w = 2; for (var i = b.length - 1; i >= 0; i--) { s += +b[i] * w; w = w === 7 ? 2 : w + 1; } var r = 11 - s % 11; return r === 11 ? "0" : r === 10 ? "K" : String(r); },
+      parse: function (raw) { var c = raw.replace(/[.\-\s]/g, "").toUpperCase(); if (!/^\d{7,8}[\dK]$/.test(c)) return { err: "Formato inválido: 7 u 8 dígitos más el verificador (0-9 o K)." }; return { body: c.slice(0, -1), dv: c.slice(-1), full: c }; },
+      fmt: function (p) { return p.body.replace(/\B(?=(\d{3})+$)/g, ".") + "-" + p.dv; } },
+    do: { name: "Rep. Dominicana · Cédula", bodyLen: 10, hint: "11 dígitos. Ej.: 001-1234567-9",
+      digit: function (b) { var s = 0; for (var i = 0; i < 10; i++) { var p = +b[i] * (i % 2 === 0 ? 1 : 2); if (p > 9) p = Math.floor(p / 10) + p % 10; s += p; } return String((10 - s % 10) % 10); },
+      parse: function (raw) { var d = raw.replace(/\D/g, ""); if (d.length !== 11) return { err: "Debe tener 11 dígitos (tiene " + d.length + ")." }; return { body: d.slice(0, 10), dv: d[10], full: d }; },
+      fmt: function (p) { return p.full.slice(0, 3) + "-" + p.full.slice(3, 10) + "-" + p.full[10]; } },
+    ar: { name: "Argentina · CUIT / CUIL", bodyLen: 10, hint: "11 dígitos. Ej.: 20-12345678-6",
+      digit: function (b) { var w = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2], s = 0; for (var i = 0; i < 10; i++) s += +b[i] * w[i]; var r = 11 - s % 11; return r === 11 ? "0" : r === 10 ? "-" : String(r); },
+      parse: function (raw) { var d = raw.replace(/\D/g, ""); if (d.length !== 11) return { err: "Debe tener 11 dígitos (tiene " + d.length + ")." }; return { body: d.slice(0, 10), dv: d[10], full: d }; },
+      extra: function (p) { var pre = p.full.slice(0, 2), t = { 20: "Persona física (masculino)", 23: "Persona física", 24: "Persona física", 27: "Persona física (femenino)", 30: "Persona jurídica", 33: "Persona jurídica", 34: "Persona jurídica" }; if (!t[pre]) return { err: "Prefijo " + pre + " no corresponde a un CUIT/CUIL (20, 23, 24, 27, 30, 33 o 34)." }; return { info: ["Tipo: " + t[pre]] }; },
+      fmt: function (p) { return p.full.slice(0, 2) + "-" + p.full.slice(2, 10) + "-" + p.full[10]; } },
+    // Países/documentos sin dígito verificador público: solo se comprueba el formato.
+    dni: { name: "Argentina · DNI (solo formato)", fmtOnly: /^\d{7,8}$/, hint: "7 u 8 dígitos", clean: function (r) { return r.replace(/[.\s]/g, ""); } },
+    co: { name: "Colombia · Cédula (solo formato)", fmtOnly: /^\d{6,10}$/, hint: "6 a 10 dígitos", clean: function (r) { return r.replace(/[.\s]/g, ""); } },
+    ve: { name: "Venezuela · Cédula (solo formato)", fmtOnly: /^[VE]?-?\d{5,9}$/i, hint: "V-12345678 o E-12345678", clean: function (r) { return r.replace(/[.\s]/g, ""); } },
+    py: { name: "Paraguay · Cédula (solo formato)", fmtOnly: /^\d{5,8}$/, hint: "5 a 8 dígitos", clean: function (r) { return r.replace(/[.\s]/g, ""); } }
+  };
+  function cedula(root) {
+    var mode = "check";
+    root.innerHTML = '<div class="stack"><div class="row" style="gap:16px"><div class="tabs" role="tablist">' + tabs([["check", "Verificar"], ["calc", "Calcular dígito"]], mode) + "</div></div>" +
+      F("País y documento", '<select class="input" id="c">' + Object.keys(ID).map(function (k) { return '<option value="' + k + '">' + ID[k].name + "</option>"; }).join("") + "</select>") +
+      F('<span id="il">Número</span>', '<input class="input mono" id="n" autocomplete="off" inputmode="text" style="font-size:1.1rem">', '<span id="hint"></span>') +
+      '<div id="res" aria-live="polite"></div>' +
+      '<p class="small muted">La verificación se hace en tu navegador: el número no se envía a ningún lado. Comprueba el formato y el dígito verificador; <b>no confirma que el documento exista ni a quién pertenece</b>.</p></div>';
+    function calc() {
+      var d = ID[val(root, "#c")], raw = val(root, "#n").trim(), res = $("#res", root);
+      MB.$$("[data-tab]", root).forEach(function (b) { b.classList.toggle("on", b.dataset.tab === mode); });
+      $("#hint", root).textContent = mode === "check" ? d.hint : (d.fmtOnly ? "Este documento no tiene dígito verificador." : "Ingresá el número SIN el dígito verificador.");
+      $("#il", root).textContent = mode === "check" ? "Número de documento" : "Número sin dígito verificador";
+      if (!raw) { res.innerHTML = ""; return; }
+      if (d.fmtOnly) {
+        var ok = d.fmtOnly.test(d.clean(raw));
+        res.innerHTML = mode === "calc" ? notice("info", "Este documento no usa dígito verificador.") : ok ? notice("ok", "<b>Formato válido.</b> No existe un dígito verificador público para comprobar más.") : notice("error", "<b>Formato inválido.</b> Esperado: " + d.hint + ".");
+        return;
+      }
+      if (mode === "calc") {
+        var b = raw.replace(d === ID.cl ? /[.\-\s]/g : /\D/g, "");
+        if (!/^\d+$/.test(b)) { res.innerHTML = notice("error", "Ingresá solo dígitos."); return; }
+        if (d === ID.cl ? (b.length < 7 || b.length > 8) : (d === ID.uy ? (b.length < 6 || b.length > 7) : b.length !== d.bodyLen)) { res.innerHTML = notice("error", "Longitud inválida: se esperan " + (d === ID.cl ? "7 u 8" : d === ID.uy ? "6 o 7" : d.bodyLen) + " dígitos sin el verificador (tiene " + b.length + ")."); return; }
+        var dv = d.digit(b);
+        res.innerHTML = dv === "-" ? notice("error", "Con esa base no existe dígito verificador válido (se usa otro prefijo).") : notice("ok", "Dígito verificador: <b style='font-size:1.4rem'>" + MB.esc(dv) + "</b><br>Número completo: <b class='mono'>" + MB.esc(d.fmt({ body: b, dv: dv, full: b + dv })) + "</b>");
+        return;
+      }
+      var p = d.parse(raw);
+      if (p.err) { res.innerHTML = notice("error", MB.esc(p.err)); return; }
+      var x = d.extra ? d.extra(p) : {}; if (x.err) { res.innerHTML = notice("error", "<b>Inválida.</b> " + MB.esc(x.err)); return; }
+      var exp = d.digit(p.body), ok2 = exp === p.dv;
+      res.innerHTML = ok2 ? notice("ok", "<b>✓ Válida.</b> Dígito verificador correcto.<br>Formato: <b class='mono'>" + MB.esc(d.fmt(p)) + "</b>" + (x.info || []).map(function (i) { return "<br>" + MB.esc(i); }).join(""))
+        : notice("error", "<b>✗ Inválida.</b> El dígito verificador es <b>" + MB.esc(p.dv) + "</b> pero debería ser <b>" + MB.esc(exp === "-" ? "(no existe)" : exp) + "</b>.");
+    }
+    on(root, "[data-tab]", "click", function (e) { mode = e.currentTarget.dataset.tab; calc(); });
+    on(root, "#c", "change", calc); on(root, "#n", "input", calc); calc();
+  }
+  MB.ID = ID;
+
+  /* ───────── Fuentes y texto especial (Unicode): estilos, al revés y Zalgo ───────── */
+  function mapper(upper, lower, digit, exc) {
+    return function (ch) {
+      if (exc && exc[ch]) return exc[ch];
+      var c = ch.codePointAt(0);
+      if (upper != null && c >= 65 && c <= 90) return String.fromCodePoint(upper + c - 65);
+      if (lower != null && c >= 97 && c <= 122) return String.fromCodePoint(lower + c - 97);
+      if (digit != null && c >= 48 && c <= 57) return String.fromCodePoint(digit + c - 48);
+      return ch;
+    };
+  }
+  var SC = Array.from("ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ");
+  var FONTS = [
+    ["Negrita", mapper(0x1D400, 0x1D41A, 0x1D7CE)], ["Cursiva", mapper(0x1D434, 0x1D44E, null, { h: "ℎ" })], ["Negrita cursiva", mapper(0x1D468, 0x1D482)],
+    ["Script", mapper(0x1D49C, 0x1D4B6, null, { B: "ℬ", E: "ℰ", F: "ℱ", H: "ℋ", I: "ℐ", L: "ℒ", M: "ℳ", R: "ℛ", e: "ℯ", g: "ℊ", o: "ℴ" })], ["Script negrita", mapper(0x1D4D0, 0x1D4EA)],
+    ["Gótica (Fraktur)", mapper(0x1D504, 0x1D51E, null, { C: "ℭ", H: "ℌ", I: "ℑ", R: "ℜ", Z: "ℨ" })], ["Gótica negrita", mapper(0x1D56C, 0x1D586)],
+    ["Doble trazo", mapper(0x1D538, 0x1D552, 0x1D7D8, { C: "ℂ", H: "ℍ", N: "ℕ", P: "ℙ", Q: "ℚ", R: "ℝ", Z: "ℤ" })],
+    ["Sans", mapper(0x1D5A0, 0x1D5BA, 0x1D7E2)], ["Sans negrita", mapper(0x1D5D4, 0x1D5EE, 0x1D7EC)], ["Sans cursiva", mapper(0x1D608, 0x1D622)], ["Sans negrita cursiva", mapper(0x1D63C, 0x1D656)],
+    ["Monoespaciada", mapper(0x1D670, 0x1D68A, 0x1D7F6)],
+    ["Ancho completo", function (ch) { return ch === " " ? "　" : mapper(0xFF21, 0xFF41, 0xFF10)(ch); }],
+    ["Círculos", function (ch) { var c = ch.charCodeAt(0); if (c >= 49 && c <= 57) return String.fromCodePoint(0x2460 + c - 49); if (c === 48) return "⓪"; return mapper(0x24B6, 0x24D0)(ch); }],
+    ["Círculos negros", function (ch) { return mapper(0x1F150, 0x1F150)(ch); }],
+    ["Cuadrados", function (ch) { return mapper(0x1F130, 0x1F130)(ch); }], ["Cuadrados negros", function (ch) { return mapper(0x1F170, 0x1F170)(ch); }],
+    ["Versalitas", function (ch) { var c = ch.toLowerCase().charCodeAt(0); return c >= 97 && c <= 122 && ch.length === 1 ? SC[c - 97] : ch; }]
+  ];
+  var DECOR = [["Tachado", "̶"], ["Subrayado", "̲"], ["Subrayado doble", "̳"], ["Barra inclinada", "̸"]];
+  var FLIP = { a: "ɐ", b: "q", c: "ɔ", d: "p", e: "ǝ", f: "ɟ", g: "ƃ", h: "ɥ", i: "ᴉ", j: "ɾ", k: "ʞ", l: "l", m: "ɯ", n: "u", o: "o", p: "d", q: "b", r: "ɹ", s: "s", t: "ʇ", u: "n", v: "ʌ", w: "ʍ", x: "x", y: "ʎ", z: "z",
+    A: "∀", B: "ᗺ", C: "Ɔ", D: "ᗡ", E: "Ǝ", F: "Ⅎ", G: "⅁", H: "H", I: "I", J: "ſ", K: "⋊", L: "˥", M: "W", N: "N", O: "O", P: "Ԁ", Q: "Ό", R: "ᴚ", S: "S", T: "⊥", U: "∩", V: "Λ", W: "M", X: "X", Y: "⅄", Z: "Z",
+    "0": "0", "1": "Ɩ", "2": "ᄅ", "3": "Ɛ", "4": "ㄣ", "5": "ϛ", "6": "9", "7": "ㄥ", "8": "8", "9": "6", ".": "˙", ",": "'", "'": ",", "\"": "„", ";": "؛", "?": "¿", "!": "¡", "(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{", "<": ">", ">": "<", "_": "‾", "&": "⅋",
+    "¿": "?", "¡": "!" };
+  var ZUP = [], ZMID = [0x315, 0x31a, 0x31b, 0x321, 0x322, 0x334, 0x335, 0x336, 0x337, 0x338, 0x358, 0x35c, 0x35d, 0x35e, 0x35f, 0x360, 0x361, 0x362], ZDOWN = [];
+  function rng(a, b, arr) { for (var i = a; i <= b; i++) arr.push(i); return arr; }
+  rng(0x300, 0x314, ZUP); rng(0x33d, 0x344, ZUP); ZUP.push(0x346); rng(0x34a, 0x34c, ZUP); rng(0x350, 0x352, ZUP); ZUP.push(0x357, 0x35b); rng(0x363, 0x36f, ZUP);
+  rng(0x316, 0x319, ZDOWN); rng(0x31c, 0x320, ZDOWN); rng(0x324, 0x329, ZDOWN); rng(0x32d, 0x333, ZDOWN); rng(0x339, 0x33c, ZDOWN); ZDOWN.push(0x345); rng(0x347, 0x349, ZDOWN); ZDOWN.push(0x34d, 0x34e); rng(0x353, 0x356, ZDOWN); ZDOWN.push(0x359, 0x35a);
+  function zalgo(text, up, mid, down) {
+    var out = "";
+    Array.from(text.normalize("NFC")).forEach(function (ch) {
+      out += ch; if (/\s/.test(ch)) return;
+      function add(set, n) { if (n > 0) for (var i = MB.rand.int(n) + 1; i > 0; i--) out += String.fromCharCode(MB.rand.pick(set)); }
+      add(ZUP, up); add(ZMID, mid); add(ZDOWN, down);
+    });
+    return out;
+  }
+  function graphemes(s) { try { return Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s), function (x) { return x.segment; }); } catch (e) { return Array.from(s); } }
+  function styled(fn, text) { return Array.from(text.normalize("NFD")).map(fn).join("").normalize("NFC"); }
+
+  function fontsTool(root) {
+    root.innerHTML = '<div class="stack">' + F("Tu texto", '<textarea class="input" id="t" rows="3" maxlength="500" placeholder="Escribí algo…">Hola mundo</textarea>', "Funciona en cualquier red social o chat que acepte emojis y Unicode.") +
+      F("Fuente para «Al revés» y «Zalgo»", '<select class="input" id="fsel"><option value="-1">Normal (sin fuente)</option>' + FONTS.map(function (x, i) { return '<option value="' + i + '">' + x[0] + "</option>"; }).join("") + "</select>", "Elegí una fuente y se aplica al texto al revés y al Zalgo. En «Boca abajo» solo las letras que tienen equivalente rotado cambian de fuente.") +
+      '<div><h2 class="label">Fuentes</h2><div class="stack-sm" id="fonts"></div></div>' +
+      '<div><h2 class="label">Al revés</h2><div class="stack-sm" id="flip"></div></div>' +
+      '<div><h2 class="label">Texto Zalgo (glitch)</h2><div class="stack-sm"><div class="row" id="presets">' +
+      [["Suave", 1, 1, 1], ["Medio", 4, 2, 4], ["Extremo", 12, 5, 12], ["Solo arriba", 8, 0, 0], ["Solo abajo", 0, 0, 8]].map(function (p) { return '<button class="pill" data-p="' + p.slice(1).join(",") + '">' + p[0] + "</button>"; }).join("") + "</div>" +
+      '<div class="cols cols-3">' + F('Arriba: <span id="uv">4</span>', '<input type="range" id="zu" min="0" max="15" value="4">') + F('Medio: <span id="mv">2</span>', '<input type="range" id="zm" min="0" max="8" value="2">') + F('Abajo: <span id="dv">4</span>', '<input type="range" id="zd" min="0" max="15" value="4">') + "</div>" +
+      '<div id="zalgo"></div><div><button class="btn btn-primary" id="rez"><i data-lucide="refresh-cw"></i> Volver a generar</button></div></div></div></div>';
+    var outs = [];
+    function row(label, text) {
+      outs.push(text);
+      return '<div class="card row" style="padding:10px 12px;flex-wrap:nowrap"><div class="grow"><span class="small muted">' + MB.esc(label) + '</span><div class="mono" style="word-break:break-word;font-size:1.05rem;white-space:pre-wrap">' + MB.esc(text) + '</div></div><button class="btn btn-ghost btn-sm" data-o="' + (outs.length - 1) + '"><i data-lucide="copy"></i> Copiar</button></div>';
+    }
+    function curFont() { var i = +val(root, "#fsel"); return i >= 0 ? FONTS[i][1] : null; }
+    function base(t) { var fn = curFont(); return fn ? styled(fn, t) : t; }
+    function zdraw() {
+      var t = val(root, "#t"), u = +val(root, "#zu"), m = +val(root, "#zm"), d = +val(root, "#zd");
+      $("#uv", root).textContent = u; $("#mv", root).textContent = m; $("#dv", root).textContent = d;
+      outs.length = 0; var z = row("Zalgo", t ? zalgo(base(t), u, m, d) : ""); $("#zalgo", root).innerHTML = z; bindCopies($("#zalgo", root), zOuts());
+    }
+    var zo = []; function zOuts() { zo = outs.slice(); return zo; }
+    function bindCopies(scope, arr) { MB.icons(); on(scope, "[data-o]", "click", function (e) { MB.copy(arr[+e.currentTarget.dataset.o]); }); }
+    function draw() {
+      var t = val(root, "#t"), h = "";
+      outs.length = 0;
+      FONTS.forEach(function (f) { h += row(f[0], t ? styled(f[1], t) : ""); });
+      DECOR.forEach(function (d) { h += row(d[0], t ? Array.from(t).map(function (c) { return /\s/.test(c) ? c : c + d[1]; }).join("") : ""); });
+      var fontsOuts = outs.slice(); $("#fonts", root).innerHTML = h; bindCopies($("#fonts", root), fontsOuts);
+      outs.length = 0;
+      var flipped = t ? Array.from(t).map(function (c) { var fl = FLIP[c] || FLIP[c.toLowerCase()] || c, fn = curFont(); return fn && /^[A-Za-z0-9]$/.test(fl) ? fn(fl) : fl; }).reverse().join("") : "";
+      var f2 = row("Boca abajo (rotado 180°)", flipped) + row("Invertido (de atrás hacia adelante)", t ? graphemes(base(t)).reverse().join("") : "") +
+        row("Palabras en orden inverso", t ? base(t).split(/\s+/).filter(Boolean).reverse().join(" ") : "") + row("Cada palabra al revés", t ? base(t).replace(/\S+/g, function (w) { return graphemes(w).reverse().join(""); }) : "");
+      var flipOuts = outs.slice(); $("#flip", root).innerHTML = f2; bindCopies($("#flip", root), flipOuts);
+      zdraw();
+    }
+    on(root, "#t", "input", draw); on(root, "#fsel", "change", draw);
+    on(root, "#zu,#zm,#zd", "input", zdraw); on(root, "#rez", "click", zdraw);
+    on(root, "[data-p]", "click", function (e) { var v = e.currentTarget.dataset.p.split(","); $("#zu", root).value = v[0]; $("#zm", root).value = v[1]; $("#zd", root).value = v[2]; zdraw(); });
+    draw();
+  }
+  MB.zalgo = zalgo;
+
   MB.HERRAMIENTAS = [
     { slug: "calculadora", name: "Calculadora", icon: "calculator", tags: "matematica sqrt", desc: "Operaciones, paréntesis, potencias y funciones científicas.", render: calculator },
     { slug: "conversor-unidades", name: "Conversor de unidades", icon: "ruler", tags: "unidades medidas", desc: "Longitud, masa, volumen, temperatura, datos y más.", render: units },
@@ -398,6 +556,8 @@
     { slug: "temporizador", name: "Temporizador", icon: "timer", tags: "timer alarma", desc: "Cuenta regresiva con alarma sonora.", render: timer },
     { slug: "reloj-mundial", name: "Reloj mundial", icon: "globe", tags: "hora timezone", desc: "Hora actual en las zonas horarias que elijas.", render: worldClock },
     { slug: "selector-color", name: "Selector de colores", icon: "palette", tags: "color contraste", desc: "HEX, RGB, HSL, gotero y contraste WCAG.", render: colorPicker },
-    { slug: "markdown", name: "Visor de Markdown", icon: "scroll-text", tags: "md preview", desc: "Edita y previsualiza Markdown en vivo.", render: markdown }
+    { slug: "markdown", name: "Visor de Markdown", icon: "scroll-text", tags: "md preview", desc: "Edita y previsualiza Markdown en vivo.", render: markdown },
+    { slug: "fuentes-texto", name: "Fuentes y texto especial", icon: "a-large-small", tags: "font zalgo reves invertido glitch unicode cursiva gotica", desc: "Cambiá la fuente de tu texto, ponelo al revés o convertilo en texto Zalgo.", render: fontsTool },
+    { slug: "verificador-cedula", name: "Verificador de cédula", icon: "id-card", tags: "cedula dni rut cuit documento identidad", desc: "Valida el dígito verificador de cédulas y documentos de varios países.", render: cedula }
   ];
 })();
