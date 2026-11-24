@@ -1,9 +1,10 @@
 {
   "cleanUrls": true,
-  "trailingSlash": false,
   "rewrites": [
     { "source": "/", "has": [{ "type": "host", "value": "generador.minibenja.com" }], "destination": "/generador/index.html" },
-    { "source": "/", "has": [{ "type": "host", "value": "tools.minibenja.com" }], "destination": "/tools/index.html" }
+    { "source": "/", "has": [{ "type": "host", "value": "tools.minibenja.com" }], "destination": "/tools/index.html" },
+    { "source": "/generador", "destination": "/generador/index.html" },
+    { "source": "/tools", "destination": "/tools/index.html" }
   ],
   "headers": [
     {
