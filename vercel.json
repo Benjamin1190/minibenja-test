@@ -1,29 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
-  "trailingSlash": false,
   "redirects": [
-    {
-      "source": "/",
-      "has": [{ "type": "host", "value": "generador.minibenja.com" }],
-      "destination": "/generador",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [{ "type": "host", "value": "tools.minibenja.com" }],
-      "destination": "/tools",
-      "permanent": false
-    }
+    { "source": "/", "has": [{ "type": "host", "value": "generador.minibenja.com" }], "destination": "/generador", "permanent": false },
+    { "source": "/", "has": [{ "type": "host", "value": "tools.minibenja.com" }], "destination": "/tools", "permanent": false }
   ],
   "rewrites": [
     { "source": "/generador", "destination": "/generador/index.html" },
-    { "source": "/tools", "destination": "/tools/index.html" },
-    {
-      "source": "/:path*",
-      "has": [{ "type": "host", "value": "bengpt.minibenja.com" }],
-      "destination": "https://rasberrypii.tail1e10b6.ts.net/:path*"
-    }
+    { "source": "/tools", "destination": "/tools/index.html" }
   ],
   "headers": [
     {
