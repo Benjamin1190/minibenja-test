@@ -77,7 +77,9 @@
       desc: "Calculadora, conversores, JSON, Base64, URL, cronómetro, temporizador, reloj mundial y Markdown.",
       url: base + "tools" },
     { id: "talky", name: "Talky Talky", icon: "messages-square", status: "ext", external: true, tags: "chat mensajes",
-      desc: "Aplicación de mensajes publicada en talky-talky.vercel.app.", url: "https://talky-talky.vercel.app" }
+      desc: "Aplicación de mensajes publicada en talky-talky.vercel.app.", url: "https://talky-talky.vercel.app" },
+    { id: "bengpt", name: "BenGPT", icon: "bot", status: "ext", external: true, tags: "bengpt ia asistente chat gpt",
+      desc: "Abrí BenGPT en bengpt.minibenja.com.", url: "https://bengpt.minibenja.com" }
   ];
   MB.HOME = base;
 
