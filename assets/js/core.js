@@ -64,24 +64,23 @@
   };
 
   /* ───────── aplicaciones del portal ───────── */
-  // Los enlaces usan RUTAS (/generador/, /tools/): funcionan en minibenja.com sin configurar subdominios.
-  // Si estás en un subdominio (generador.minibenja.com), los enlaces apuntan al dominio principal.
-  var onSub = /^(generador|tools)\.minibenja\.com$/.test(location.hostname);
-   var prod = onSub;
-  var base = onSub ? "https://minibenja.com/" : location.pathname.replace(/\/(generador|tools)(\/(index\.html)?)?$/, "/").replace(/index\.html$/, "");
+  // En producción (minibenja.com y sus subdominios) los enlaces van a los subdominios reales.
+  // En local o en previews (*.vercel.app, localhost) usan rutas relativas (/generador, /tools).
+  var prod = /(^|\.)minibenja\.com$/.test(location.hostname);
+  var base = location.pathname.replace(/\/(generador|tools)(\/(index\.html)?)?$/, "/").replace(/index\.html$/, "");
   MB.APPS = [
     { id: "generador", name: "Generadores", icon: "wand-sparkles", status: "ok", tags: "qr contraseña password uuid hash url lorem color",
       desc: "Contraseñas, códigos QR, UUID, hashes, colores, Lorem Ipsum, slugs, enlaces de WhatsApp y UTM.",
-      url: base + "generador" },
+      url: prod ? "https://generador.minibenja.com" : base + "generador" },
     { id: "tools", name: "Herramientas", icon: "wrench", status: "ok", tags: "json base64 markdown calculadora reloj conversor cronometro",
       desc: "Calculadora, conversores, JSON, Base64, URL, cronómetro, temporizador, reloj mundial y Markdown.",
-      url: base + "tools" },
+      url: prod ? "https://tools.minibenja.com" : base + "tools" },
     { id: "talky", name: "Talky Talky", icon: "messages-square", status: "ext", external: true, tags: "chat mensajes",
       desc: "Aplicación de mensajes publicada en talky-talky.vercel.app.", url: "https://talky.minibenja.com" },
-    { id: "bengpt", name: "BenGPT", icon: "bot", status: "ext", external: true, tags: "bengpt ia asistente chat gpt",
-      desc: "Abrí BenGPT en bengpt.minibenja.com.", url: "https://bengpt.minibenja.com" }
+    { id: "bengpt", name: "BenGPT IA", icon: "bot", status: "ext", external: true, tags: "bengpt ia inteligencia artificial imagenes voz hablar asistente chat gpt",
+      desc: "IA que puede crear imágenes y puede hablar.", url: "https://bengpt.minibenja.com" }
   ];
-  MB.HOME = base;
+  MB.HOME = prod ? "https://minibenja.com/" : base;
 
   /* ───────── tema claro / oscuro ───────── */
   function isDark() { return document.documentElement.classList.contains("dark"); }
