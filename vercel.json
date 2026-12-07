@@ -9,17 +9,6 @@
       "has": [
         {
           "type": "host",
-          "value": "bengpt.minibenja.com"
-        }
-      ],
-      "destination": "/login",
-      "permanent": false
-    },
-    {
-      "source": "/",
-      "has": [
-        {
-          "type": "host",
           "value": "generador.minibenja.com"
         }
       ],
