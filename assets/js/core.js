@@ -67,7 +67,7 @@
   // Los enlaces usan RUTAS (/generador/, /tools/): funcionan en minibenja.com sin configurar subdominios.
   // Si estás en un subdominio (generador.minibenja.com), los enlaces apuntan al dominio principal.
   var onSub = /^(generador|tools)\.minibenja\.com$/.test(location.hostname);
-  var prod = onSub;
+   var prod = onSub;
   var base = onSub ? "https://minibenja.com/" : location.pathname.replace(/\/(generador|tools)(\/(index\.html)?)?$/, "/").replace(/index\.html$/, "");
   MB.APPS = [
     { id: "generador", name: "Generadores", icon: "wand-sparkles", status: "ok", tags: "qr contraseña password uuid hash url lorem color",
